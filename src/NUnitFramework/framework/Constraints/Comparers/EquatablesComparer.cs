@@ -1,6 +1,7 @@
 // Copyright (c) Charlie Poole, Rob Prouse and Contributors. MIT License - see LICENSE.txt
 
 using System;
+using System.Collections.Concurrent;
 using System.Reflection;
 using NUnit.Framework.Internal;
 
@@ -11,6 +12,12 @@ namespace NUnit.Framework.Constraints.Comparers
     /// </summary>
     internal static class EquatablesComparer
     {
+        /// <summary>
+        /// The <see cref="IEquatable{T}.Equals(T)"/> method of the first type that accepts the second type, if any.
+        /// Looking it up needs reflection, which is too slow to repeat for every pair of compared items.
+        /// </summary>
+        private static readonly ConcurrentDictionary<(Type First, Type Second), MethodInfo?> EqualsMethodCache = new();
+
         public static EqualMethodResult Equal(object x, object y, ref Tolerance tolerance, ComparisonState state, NUnitEqualityComparer equalityComparer)
         {
             if (equalityComparer.CompareAsCollection && state.TopLevelComparison)
@@ -52,6 +59,9 @@ namespace NUnit.Framework.Constraints.Comparers
         }
 
         private static MethodInfo? FirstImplementsIEquatableOfSecond(Type first, Type second)
+            => EqualsMethodCache.GetOrAdd((first, second), static types => FindFirstImplementsIEquatableOfSecond(types.First, types.Second));
+
+        private static MethodInfo? FindFirstImplementsIEquatableOfSecond(Type first, Type second)
         {
             var mostDerived = default(EquatableMethodImpl);
 
